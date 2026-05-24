@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>الآلة الحاسبة</title>
+<style>
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: 'Segoe UI', Tahoma, sans-serif;
+    user-select: none;
+  }
+
+  body {
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    padding: 20px;
+  }
+
+  .calculator {
+    width: 100%;
+    max-width: 360px;
+    background: #1c1c1e;
+    border-radius: 28px;
+    padding: 24px;
+    box-shadow:
+      0 25px 60px rgba(0, 0, 0, 0.35),
+      0 10px 20px rgba(0, 0, 0, 0.25),
+      inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  }
+
+  /* Display screen */
+  .display {
+    background: transparent;
+    color: #fff;
+    text-align: left;
+    direction: ltr;
+    padding: 20px 12px;
+    margin-bottom: 20px;
+    min-height: 140px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    overflow: hidden;
+  }
+
+  .history {
+    font-size: 1.3rem;
+    color: #8e8e93;
+    min-height: 28px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .current {
+    font-size: 3.2rem;
+    font-weight: 300;
+    margin-top: 8px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  /* Buttons grid */
+  .buttons {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+  }
+
+  button {
+    border: none;
+    outline: none;
+    cursor: pointer;
+    font-size: 1.6rem;
+    font-weight: 500;
+    height: 70px;
+    border-radius: 50%;
+    transition: transform 0.1s ease, filter 0.15s ease;
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.25);
+  }
+
+  button:active {
+    transform: scale(0.94);
+    filter: brightness(1.2);
+  }
+
+  /* Number buttons */
+  .num {
+    background: #333335;
+    color: #fff;
+  }
+
+  /* Function buttons (C, ⌫, %) */
+  .func {
+    background: #a5a5a5;
+    color: #1c1c1e;
+    font-weight: 600;
+  }
+
+  /* Operator buttons */
+  .op {
+    background: #ff9f0a;
+    color: #fff;
+    font-size: 1.9rem;
+  }
+
+  .op.active {
+    background: #fff;
+    color: #ff9f0a;
+  }
+
+  /* Zero takes two columns */
+  .zero {
+    grid-column: span 2;
+    border-radius: 35px;
+    text-align: center;
+  }
+
+  /* Mobile adjustments */
+  @media (max-width: 400px) {
+    .calculator {
+      padding: 18px;
+      border-radius: 24px;
+    }
+    button {
+      height: 64px;
+      font-size: 1.4rem;
+    }
+    .current {
+      font-size: 2.6rem;
+    }
+  }
+</style>
+</head>
+<body>
+  <div class="calculator">
+    <!-- Display area showing history and current value -->
+    <div class="display">
+      <div class="history" id="history"></div>
+      <div class="current" id="current">0</div>
+    </div>
+
+    <!-- Calculator buttons -->
+    <div class="buttons">
+      <button class="func" data-action="clear">C</button>
+      <button class="func" data-action="delete">⌫</button>
+      <button class="func" data-action="percent">%</button>
+      <button class="op" data-op="/">÷</button>
+
+      <button class="num" data-num="7">7</button>
+      <button class="num" data-num="8">8</button>
+      <button class="num" data-num="9">9</button>
+      <button class="op" data-op="*">×</button>
+
+      <button class="num" data-num="4">4</button>
+      <button class="num" data-num="5">5</button>
+      <button class="num" data-num="6">6</button>
+      <button class="op" data-op="-">−</button>
+
+      <button class="num" data-num="1">1</button>
+      <button class="num" data-num="2">2</button>
+      <button class="num" data-num="3">3</button>
+      <button class="op" data-op="+">+</button>
+
+      <button class="num zero" data-num="0">0</button>
+      <button class="num" data-action="decimal">.</button>
+      <button class="op" data-action="equals">=</button>
+    </div>
+  </div>
+
+<script>
+  // Calculator state
+  const state = {
+    current: '0',      // Currently entered number
+    previous: null,    // Previous number stored before operator
+    operator: null,    // Pending operator (+, -, *, /)
+    justEvaluated: false // True right after pressing =
+  };
+
+  const currentEl = document.getElementById('current');
+  const historyEl = document.getElementById('history');
+
+  // Symbols for operators shown in history
+  const opSymbols = { '+': '+', '-': '−', '*': '×', '/': '÷' };
+
+  // Format a number for display: trim long decimals, handle infinity
+  function format(num) {
+    if (!isFinite(num)) return 'خطأ';
+    const n = Number(num);
+    // Round to 10 decimal places to avoid floating-point noise
+    const rounded = Math.round(n * 1e10) / 1e10;
+    let str = rounded.toString();
+    // Limit total length
+    if (str.length > 12) str = n.toPrecision(10);
+    return str;
+  }
+
+  // Refresh the display from state
+  function render() {
+    currentEl.textContent = state.current;
+    if (state.previous !== null && state.operator) {
+      historyEl.textContent = `${format(state.previous)} ${opSymbols[state.operator]}`;
+    } else {
+      historyEl.textContent = '';
+    }
+    // Highlight the active operator button
+    document.querySelectorAll('.op').forEach(b => b.classList.remove('active'));
+    if (state.operator && !state.justEvaluated) {
+      const btn = document.querySelector(`.op[data-op="${state.operator}"]`);
+      if (btn) btn.classList.add('active');
+    }
+  }
+
+  // Append a digit to the current value
+  function inputNumber(n) {
+    if (state.current === 'خطأ') resetAll();
+    if (state.justEvaluated) {
+      state.current = n;
+      state.justEvaluated = false;
+    } else if (state.current === '0') {
+      state.current = n;
+    } else if (state.current.replace('-', '').length < 12) {
+      state.current += n;
+    }
+  }
+
+  // Add a decimal point (only one allowed)
+  function inputDecimal() {
+    if (state.current === 'خطأ') resetAll();
+    if (state.justEvaluated) {
+      state.current = '0.';
+      state.justEvaluated = false;
+      return;
+    }
+    if (!state.current.includes('.')) {
+      state.current += '.';
+    }
+  }
+
+  // Handle operator button: chain calculations and prevent duplicate ops
+  function inputOperator(op) {
+    if (state.current === 'خطأ') return;
+
+    // If user just pressed an operator, simply replace it (prevent duplicates)
+    if (state.operator && state.current === '' ) {
+      state.operator = op;
+      render();
+      return;
+    }
+
+    if (state.previous === null) {
+      // First operand
+      state.previous = parseFloat(state.current);
+    } else if (!state.justEvaluated) {
+      // Chained operation: evaluate what we have so far
+      const result = compute(state.previous, parseFloat(state.current), state.operator);
+      if (result === null) { showError(); return; }
+      state.previous = result;
+      state.current = format(result);
+    }
+
+    state.operator = op;
+    state.justEvaluated = false;
+    // Mark that next digit starts a fresh number
+    state.current = format(state.previous);
+    // Use a flag-like trick: clear on next digit press
+    state.justEvaluated = true;
+  }
+
+  // Perform the arithmetic; returns null on error (e.g. divide by zero)
+  function compute(a, b, op) {
+    switch (op) {
+      case '+': return a + b;
+      case '-': return a - b;
+      case '*': return a * b;
+      case '/':
+        if (b === 0) return null; // Prevent division by zero
+        return a / b;
+    }
+    return b;
+  }
+
+  // Equals button: finalize the calculation
+  function evaluate() {
+    if (state.operator === null || state.previous === null) return;
+    if (state.justEvaluated) return; // Prevent duplicate = with no new input
+
+    const result = compute(state.previous, parseFloat(state.current), state.operator);
+    if (result === null) { showError(); return; }
+
+    historyEl.textContent = `${format(state.previous)} ${opSymbols[state.operator]} ${state.current} =`;
+    state.current = format(result);
+    state.previous = null;
+    state.operator = null;
+    state.justEvaluated = true;
+    currentEl.textContent = state.current;
+  }
+
+  // Percent: convert current value to a percentage of itself
+  function percent() {
+    if (state.current === 'خطأ') return;
+    const val = parseFloat(state.current) / 100;
+    state.current = format(val);
+  }
+
+  // Delete the last character
+  function deleteLast() {
+    if (state.justEvaluated || state.current === 'خطأ') return;
+    if (state.current.length <= 1 || (state.current.length === 2 && state.current.startsWith('-'))) {
+      state.current = '0';
+    } else {
+      state.current = state.current.slice(0, -1);
+    }
+  }
+
+  // Reset everything
+  function resetAll() {
+    state.current = '0';
+    state.previous = null;
+    state.operator = null;
+    state.justEvaluated = false;
+  }
+
+  // Display an error message
+  function showError() {
+    resetAll();
+    state.current = 'خطأ';
+  }
+
+  // Wire up all buttons
+  document.querySelectorAll('button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const num = btn.dataset.num;
+      const op = btn.dataset.op;
+      const action = btn.dataset.action;
+
+      if (num !== undefined) {
+        // If an operator was just pressed, start fresh number
+        if (state.justEvaluated && state.operator) {
+          state.current = '0';
+          state.justEvaluated = false;
+        }
+        inputNumber(num);
+      } else if (op !== undefined) {
+        inputOperator(op);
+      } else if (action === 'decimal') {
+        if (state.justEvaluated && state.operator) {
+          state.current = '0';
+          state.justEvaluated = false;
+        }
+        inputDecimal();
+      } else if (action === 'equals') {
+        evaluate();
+      } else if (action === 'clear') {
+        resetAll();
+      } else if (action === 'delete') {
+        deleteLast();
+      } else if (action === 'percent') {
+        percent();
+      }
+      render();
+    });
+  });
+
+  // Keyboard support for desktop users
+  document.addEventListener('keydown', (e) => {
+    const k = e.key;
+    if (/[0-9]/.test(k)) {
+      if (state.justEvaluated && state.operator) {
+        state.current = '0';
+        state.justEvaluated = false;
+      }
+      inputNumber(k);
+    } else if (['+', '-', '*', '/'].includes(k)) {
+      inputOperator(k);
+    } else if (k === '.') {
+      inputDecimal();
+    } else if (k === 'Enter' || k === '=') {
+      e.preventDefault();
+      evaluate();
+    } else if (k === 'Backspace') {
+      deleteLast();
+    } else if (k === 'Escape' || k === 'c' || k === 'C') {
+      resetAll();
+    } else if (k === '%') {
+      percent();
+    } else {
+      return;
+    }
+    render();
+  });
+
+  // Initial render
+  render();
+</script>
+</body>
+</html>
